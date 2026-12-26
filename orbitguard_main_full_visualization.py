@@ -47,8 +47,16 @@ st.set_page_config(
     page_title="OrbitGuard AI",
     page_icon="🛰️",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
+
+from src.cockpit import show_cockpit
+
+if st.radio("Workspace", ["3D cockpit", "Detailed analysis"], horizontal=True,
+            label_visibility="collapsed") == "3D cockpit":
+    show_cockpit()
+    st.stop()
+
 
 # ============================================================
 # CONSTANTS

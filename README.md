@@ -1,5 +1,21 @@
 # OrbitGuard-AI
 
+## 3D cockpit
+
+The default Streamlit workspace replays three hours of SGP4 samples. Select a pair,
+open Distance vs Time and click the curve to inspect a particular minute.
+Use TLE & Health to check element ages. Refresh TLE attempts online updates and
+can fall back to cached data. Detailed analysis opens the original dashboard.
+
+The Earth orientation and orbital radii are illustrative. Separations are calculated
+from the original coordinates at 60-second intervals. The sampled minimum may miss
+a closer encounter between samples. These results are not collision probabilities.
+
+The React component in `cockpit/` is built into `cockpit/dist` for Streamlit Cloud.
+After edits run `npm ci`, `npm run lint` and `npm run build` in that directory and
+commit the updated bundle. Run `python -m pytest -q` from the repository root.
+
+
 An interactive satellite-tracking and orbital-intelligence dashboard built with **Python, Streamlit, Plotly, and SGP4**.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20OrbitGuard--AI-0ea5a4?style=for-the-badge)](https://orbitguard-by-tejas.streamlit.app/)
