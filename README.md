@@ -5,7 +5,10 @@
 The default Streamlit workspace replays three hours of SGP4 samples. Select a pair,
 open Distance vs Time and click the curve to inspect a particular minute.
 Use TLE & Health to check element ages. Refresh TLE attempts online updates and
-can fall back to cached data. Detailed analysis opens the original dashboard.
+can fall back to cached data. Detailed analysis opens the pair inspector at the cockpit epoch. Open Scan settings
+to change the satellites, window and step, then choose Run screening now. Switch
+between Pairs, Satellites, Orbits, Data quality and History without starting a new
+scan. The optional Orbits view loads its 3D chart on demand.
 
 The Earth orientation and orbital radii are illustrative. Separations are calculated
 from the original coordinates at 60-second intervals. The sampled minimum may miss

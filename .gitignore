@@ -12,3 +12,4 @@ Thumbs.db
 # Virtual environments
 .venv/
 .venv-stable/
+/data/screening_audit.jsonl

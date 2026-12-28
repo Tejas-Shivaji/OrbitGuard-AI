@@ -42,7 +42,7 @@ def snapshot(refresh=False):
     if len(usable) < 2:
         raise ValueError("At least two usable satellites are required.")
     pairs = []
-    for result in screen_all_pairs(usable, start_time=epoch):
+    for result in screen_all_pairs(usable, start_time=epoch, tracks=tracks):
         r = analyze_conjunction(result)
         a, b = r["satellite_a"], r["satellite_b"]
         pairs.append(dict(id=f"pair-{len(pairs)+1}", satA=a, satB=b,
@@ -54,7 +54,7 @@ def snapshot(refresh=False):
                      curve=[calculate_distance(x, y) for x, y in zip(tracks[a], tracks[b])]))
     counts = Counter(p["risk"].lower() for p in pairs)
     sources = Counter(r["tle_source_status"] for r in records)
-    return dict(epoch=epoch.isoformat(), sats=sats, pairs=pairs, missing=missing,
+    return dict(records=records, epoch=epoch.isoformat(), sats=sats, pairs=pairs, missing=missing,
                 downloaded=sources["FRESH"], cached=sources["CACHED"], refreshed=refresh,
                 distribution=dict(totalPairs=len(pairs), **{k: counts[k] for k in
                                   ("critical", "elevated", "watch", "nominal")}))
@@ -93,7 +93,7 @@ def show_cockpit():
     st.caption(f"SGP4 replay · {data['epoch'][:19].replace('T', ' ')} UTC · "
                f"{data['downloaded']} downloaded · {data['cached']} cached · oldest elements {age} · "
                "illustrative Earth orientation and compressed radii · 60-second samples · educational use only")
-    action = component(payload=data, key="screen-" + data["epoch"], default=None)
+    action = component(payload={k: v for k, v in data.items() if k != "records"}, key="screen-" + data["epoch"], default=None)
     if action in ("refresh", "screen"):
         state.refresh_catalogue = action == "refresh"
         del state.orbital_snapshot

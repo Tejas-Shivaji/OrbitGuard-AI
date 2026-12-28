@@ -115,7 +115,8 @@ def find_closest_approach(
     satellite_b,
     start_time,
     minutes=180,
-    step_seconds=60
+    step_seconds=60,
+    *, tracks=None
 ):
     """
     Search for the closest sampled approach between two satellites.
@@ -164,6 +165,8 @@ def find_closest_approach(
     # Search window
     # --------------------------------------------------------
 
+    if step_seconds <= 0 or minutes < 0:
+        raise ValueError("Invalid sampling interval")
     search_window_end = (
         start_time +
         timedelta(minutes=minutes)
@@ -189,20 +192,26 @@ def find_closest_approach(
 
     while current_time <= search_window_end:
 
-        position_a = get_satellite_position(
-            satellite_a["name"],
-            satellite_a["line1"],
-            satellite_a["line2"],
-            current_time
-        )
+        if tracks is None:
+            position_a = get_satellite_position(
+                satellite_a["name"],
+                satellite_a["line1"],
+                satellite_a["line2"],
+                current_time
+            )
 
-        position_b = get_satellite_position(
-            satellite_b["name"],
-            satellite_b["line1"],
-            satellite_b["line2"],
-            current_time
-        )
+            position_b = get_satellite_position(
+                satellite_b["name"],
+                satellite_b["line1"],
+                satellite_b["line2"],
+                current_time
+            )
 
+
+        else:
+            index = int((current_time - start_time).total_seconds() / step_seconds)
+            position_a = tracks[satellite_a["name"]][index]
+            position_b = tracks[satellite_b["name"]][index]
 
         # ----------------------------------------------------
         # Distance
@@ -322,7 +331,8 @@ def screen_all_pairs(
     satellites,
     start_time=None,
     minutes=180,
-    step_seconds=60
+    step_seconds=60,
+    *, tracks=None
 ):
     """
     Screen every unique satellite pair.
@@ -375,6 +385,21 @@ def screen_all_pairs(
     # Generate unique pairs
     # --------------------------------------------------------
 
+    # Each orbit is independent of its partners. Share samples for this run only.
+    satellites = list(satellites)
+    if step_seconds <= 0 or minutes < 0:
+        raise ValueError("Invalid sampling interval")
+    if len(satellites) < 2:
+        return []
+    if tracks is None:
+        tracks = {
+            sat["name"]: [
+                get_satellite_position(sat["name"], sat["line1"], sat["line2"],
+                                       start_time + timedelta(seconds=i * step_seconds))
+                for i in range(int(minutes * 60 // step_seconds) + 1)
+            ]
+            for sat in satellites
+        }
     satellite_pairs = combinations(
         satellites,
         2
@@ -395,7 +420,8 @@ def screen_all_pairs(
             satellite_b=satellite_b,
             start_time=start_time,
             minutes=minutes,
-            step_seconds=step_seconds
+            step_seconds=step_seconds,
+            tracks=tracks,
         )
 
 

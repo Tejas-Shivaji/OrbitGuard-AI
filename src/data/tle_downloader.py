@@ -12,6 +12,9 @@ UNAVAILABLE.
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
+from tempfile import NamedTemporaryFile
+from threading import Lock
 import re
 from datetime import datetime, timezone
 
@@ -39,7 +42,8 @@ SATNOGS_URL = (
     "?norad_cat_id={norad_id}"
 )
 
-REQUEST_TIMEOUT_SECONDS = 15
+REQUEST_TIMEOUT_SECONDS = (4, 7)
+_CACHE_LOCK = Lock()
 
 REQUEST_HEADERS = {
     "User-Agent": (
@@ -262,24 +266,19 @@ def _load_cache(path=CACHE_PATH):
 
 def _write_cache(cache, path=CACHE_PATH):
     """Write TLE cache using OrbitGuard's existing format."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-
-    with open(path, "w", encoding="utf-8") as cache_file:
-        for norad_id in sorted(cache):
-            record = cache[norad_id]
-
-            cache_file.write(
-                f"{record['norad_id']}\n"
-            )
-            cache_file.write(
-                f"{record['name']}\n"
-            )
-            cache_file.write(
-                f"{record['line1']}\n"
-            )
-            cache_file.write(
-                f"{record['line2']}\n"
-            )
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=directory, encoding="utf-8", delete=False) as tmp:
+        try:
+            for key in sorted(cache):
+                for field in ("norad_id", "name", "line1", "line2"):
+                    tmp.write(str(cache[key][field]) + "\n")
+            tmp.close()
+            os.replace(tmp.name, path)
+        finally:
+            tmp.close()
+            if os.path.exists(tmp.name):
+                os.unlink(tmp.name)
 
 
 def _fresh_record(
@@ -553,6 +552,12 @@ def download_satellites(
         "UNKNOWN": 0,
     }
 
+    needed = list(dict.fromkeys(i for i in target_ids if refresh or i not in cache))
+    downloads = {}
+    if needed:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            downloads = dict(zip(needed, pool.map(_retrieve_tle, needed)))
+
     for norad_id in target_ids:
         cached = cache.get(norad_id)
 
@@ -563,7 +568,7 @@ def download_satellites(
             continue
 
         # Refresh requested, or no cached record exists.
-        retrieved = _retrieve_tle(norad_id)
+        retrieved = downloads[norad_id]
 
         if retrieved is not None:
             epoch = parse_tle_epoch(retrieved["line1"])
@@ -604,11 +609,14 @@ def download_satellites(
         source_counts["UNAVAILABLE"] += 1
 
     # Preserve existing records and update only successful downloads.
-    merged_cache = dict(cache)
-    merged_cache.update(fresh_records)
-
     if fresh_records:
-        _write_cache(merged_cache, cache_path)
+        with _CACHE_LOCK:
+            merged_cache = _load_cache(cache_path)
+            for key, record in fresh_records.items():
+                previous = parse_tle_epoch(merged_cache.get(key, {}).get("line1"))
+                if not previous or parse_tle_epoch(record["line1"]) >= previous:
+                    merged_cache[key] = record
+            _write_cache(merged_cache, cache_path)
 
     print(
         "OrbitGuard TLE summary: "

@@ -55,3 +55,19 @@ def test_tle_parser_rejects_wrong_norad_id():
         f"ISS (ZARYA)\n{line1}\n{line2}",
         expected_norad_id=99999,
     ) is None
+
+
+def test_refresh_preserves_order_and_unrelated_records(tmp_path, monkeypatch):
+    path = tmp_path / "cache.txt"
+    path.write_bytes((PROJECT_ROOT / "data/tle_cache.txt").read_bytes())
+    records = downloader._load_cache(path)
+    ids = list(reversed(sorted(records)))[:4]
+
+    def fetch(key):
+        return downloader._fresh_record(records[key], "fixture", "ok", "now")
+
+    monkeypatch.setattr(downloader, "_retrieve_tle", fetch)
+    result = downloader.download_satellites(ids, cache_path=path, refresh=True)
+    assert [r["norad_id"] for r in result] == ids
+    assert downloader._load_cache(path) == records
+    assert list(tmp_path.iterdir()) == [path]
