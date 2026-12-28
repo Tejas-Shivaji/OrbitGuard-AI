@@ -1,9 +1,28 @@
 from pathlib import Path
 
 import src.data.tle_downloader as downloader
+import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("failure", ["offline", "older", "invalid"])
+def test_refresh_keeps_better_cache(tmp_path, monkeypatch, failure):
+    path = tmp_path / "cache.txt"
+    path.write_bytes((PROJECT_ROOT / "data/tle_cache.txt").read_bytes())
+    before = path.read_bytes()
+    original = downloader._load_cache(path)[25544]
+    candidate = dict(original)
+    epoch = "20001.00000000" if failure == "older" else "invalid       "
+    line = candidate["line1"]
+    candidate["line1"] = line[:18] + epoch + line[32:]
+    monkeypatch.setattr(downloader, "_retrieve_tle",
+                        lambda _: None if failure == "offline" else candidate)
+    result, = downloader.download_satellites([25544], cache_path=path, refresh=True)
+    assert result["tle_source_status"] == "CACHED"
+    assert result["line1"] == original["line1"]
+    assert path.read_bytes() == before
 
 
 def test_cached_startup_does_not_make_network_requests(tmp_path, monkeypatch):

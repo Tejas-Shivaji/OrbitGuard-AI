@@ -20,6 +20,9 @@ def snapshot(refresh=False):
     usable, sats, tracks, missing = [], [], {}, []
     for record in records:
         name = record["name"]
+        if record.get("tle_source_status") == "UNAVAILABLE":
+            missing.append(name)
+            continue
         try:
             track = [get_satellite_position(name, record["line1"], record["line2"],
                      epoch + timedelta(minutes=m)) for m in range(181)]
@@ -50,7 +53,9 @@ def snapshot(refresh=False):
                      factors=[dict(tone="primary", text=t) for t in r["explanation_reasons"]],
                      curve=[calculate_distance(x, y) for x, y in zip(tracks[a], tracks[b])]))
     counts = Counter(p["risk"].lower() for p in pairs)
+    sources = Counter(r["tle_source_status"] for r in records)
     return dict(epoch=epoch.isoformat(), sats=sats, pairs=pairs, missing=missing,
+                downloaded=sources["FRESH"], cached=sources["CACHED"], refreshed=refresh,
                 distribution=dict(totalPairs=len(pairs), **{k: counts[k] for k in
                                   ("critical", "elevated", "watch", "nominal")}))
 
@@ -76,8 +81,17 @@ def show_cockpit():
     data = state.orbital_snapshot
     if data["missing"]:
         st.warning("Unavailable: " + ", ".join(data["missing"]))
-    oldest = max(s["tleAgeHours"] or 0 for s in data["sats"])
-    st.caption(f"SGP4 replay · oldest elements {oldest / 24:.1f} days old · "
+    ages = [s["tleAgeHours"] for s in data["sats"] if s["tleAgeHours"] is not None]
+    oldest = max(ages, default=0)
+    age = f"{oldest:.1f} hours" if oldest < 48 else f"{oldest / 24:.1f} days"
+    if len(ages) != len(data["sats"]):
+        age = "unknown"
+    if data["refreshed"] and data["cached"]:
+        st.warning(f"Refresh kept {data['cached']} cached records because newer data was unavailable.")
+    if oldest >= 168 or age == "unknown":
+        st.warning("Some orbital elements are old or undated. Refresh TLE before interpreting the replay.")
+    st.caption(f"SGP4 replay · {data['epoch'][:19].replace('T', ' ')} UTC · "
+               f"{data['downloaded']} downloaded · {data['cached']} cached · oldest elements {age} · "
                "illustrative Earth orientation and compressed radii · 60-second samples · educational use only")
     action = component(payload=data, key="screen-" + data["epoch"], default=None)
     if action in ("refresh", "screen"):

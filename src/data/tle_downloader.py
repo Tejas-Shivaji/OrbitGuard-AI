@@ -16,6 +16,7 @@ import re
 from datetime import datetime, timezone
 
 import requests
+from src.risk.tle_health import parse_tle_epoch
 
 
 PROJECT_ROOT = os.path.dirname(
@@ -469,7 +470,7 @@ def _retrieve_tle(norad_id):
         )
 
         print(
-            f"✓ CelesTrak TLE retrieved for "
+            f"CelesTrak TLE retrieved for "
             f"NORAD {norad_id}."
         )
 
@@ -484,7 +485,7 @@ def _retrieve_tle(norad_id):
         celestrak_error = str(error)
 
         print(
-            f"⚠️ CelesTrak request failed: "
+            f"Warning: CelesTrak request failed: "
             f"{error}"
         )
 
@@ -497,7 +498,7 @@ def _retrieve_tle(norad_id):
         )
 
         print(
-            f"✓ SatNOGS TLE retrieved for "
+            f"SatNOGS TLE retrieved for "
             f"NORAD {norad_id}."
         )
 
@@ -510,7 +511,7 @@ def _retrieve_tle(norad_id):
 
     except Exception as error:
         print(
-            f"⚠️ SatNOGS request failed: "
+            f"Warning: SatNOGS request failed: "
             f"{error}"
         )
 
@@ -563,6 +564,12 @@ def download_satellites(
 
         # Refresh requested, or no cached record exists.
         retrieved = _retrieve_tle(norad_id)
+
+        if retrieved is not None:
+            epoch = parse_tle_epoch(retrieved["line1"])
+            previous = parse_tle_epoch(cached["line1"]) if cached else None
+            if epoch is None or (previous and epoch < previous):
+                retrieved = None
 
         if retrieved is not None:
             fresh_records[norad_id] = {
